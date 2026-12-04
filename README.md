@@ -10,7 +10,7 @@ The image is based on the STF image `public.ecr.aws/zebrunner/stf` (Ubuntu 26.04
 
 | Component | Version |
 | --- | --- |
-| Base image | `public.ecr.aws/zebrunner/stf:3.1`, pinned by its digest: the release 3.1 of zebrunner/stf; between the releases `develop` takes the newest STF of the `develop` of zebrunner/stf (`<version>-develop-latest`, not pinned) |
+| Base image | `public.ecr.aws/zebrunner/stf:3.2-develop-latest`: the newest STF of the `develop` of zebrunner/stf, not pinned by digest; a release is pinned by its version and digest |
 | [go-ios](https://github.com/danielpaulus/go-ios) | 1.3.2, the version of [mcloud-ios-connector](https://github.com/zebrunner/mcloud-ios-connector); it replaces the go-ios of the base image |
 | [websocat](https://github.com/vi/websocat) | 1.13.0, the static musl build of the platform (`x86_64` or `aarch64`) |
 | `socat`, `curl`, `procps` | the versions of the Ubuntu release of the base image |
