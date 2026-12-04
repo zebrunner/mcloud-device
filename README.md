@@ -24,8 +24,8 @@ Everything the build downloads is pinned but the STF base image: the `golang` im
 ## Build
 
 ```bash
-make build VERSION=3.1   # public.ecr.aws/zebrunner/mcloud-device:3.1 in the local docker
-make push VERSION=3.1    # built by docker buildx and pushed: docker login public.ecr.aws first
+make build VERSION=3.2   # public.ecr.aws/zebrunner/mcloud-device:3.2 in the local docker
+make push VERSION=3.2    # built by docker buildx and pushed: docker login public.ecr.aws first
 ```
 
 `make build` builds the image for the platform of this machine, `make push` builds `linux/amd64` and `linux/arm64` (`PLATFORMS`) with `docker buildx` and pushes them as one multi-platform image. `IMAGE_REPO` sets another repository (e.g. `IMAGE_REPO=registry.example.com/mcloud-device`), `VERSION` is the tag and the
