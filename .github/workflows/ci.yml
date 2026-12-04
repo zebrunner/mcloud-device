@@ -3,9 +3,11 @@ name: CI
 
 on:
   push:
-    branches: [develop, main, master]
+    branches: [develop, main]
+    # a tag <VERSION> on main is a release (CONVENTIONS.md#versions)
+    tags: ["[0-9]*"]
   pull_request:
-    branches: [develop, main, master]
+    branches: [develop, main]
   workflow_dispatch:
 # a new push to a pull request cancels its outdated run, runs of the branches themselves are kept
 concurrency:
@@ -76,13 +78,25 @@ jobs:
           name: junit-docker
           path: ${{ runner.temp }}/junit/
 
-  # the image of a merge into develop to public.ecr.aws after all the checks (CONVENTIONS.md#versions); a manual run of
-  # develop publishes too: the image is built on the develop image of STF, so a new STF reaches the devices without a
-  # change of this repository (gh workflow run ci.yml --ref develop)
+  # the image of a merge into develop and of a release to public.ecr.aws after all the checks (CONVENTIONS.md#versions);
+  # a manual run of develop publishes too: the image is built on the develop image of STF, so a new STF reaches the
+  # devices without a change of this repository (gh workflow run ci.yml --ref develop)
   publish:
     needs: [lint, private-values, tests, docker]
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/develop'
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/tags/'))
     permissions:
       contents: read
       id-token: write
     uses: zebrunner/mcloud-conventions/.github/workflows/docker-publish.yml@v1
+
+  # the GitHub release of a tag after all the checks and the image (CONVENTIONS.md#versions)
+  release:
+    needs: [lint, private-values, tests, docker, publish]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
+    uses: zebrunner/mcloud-conventions/.github/workflows/release.yml@v1
+    with:
+      image: ${{ needs.publish.outputs.image }}
