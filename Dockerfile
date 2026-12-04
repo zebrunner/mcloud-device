@@ -1,84 +1,161 @@
-FROM public.ecr.aws/zebrunner/stf:2.7
+# check=skip=SecretsUsedInArgOrEnv
+# STF_NODE_TOKEN and the STF_ZMQ_CURVE_* keys are declared empty as documentation of the supported env vars; the real
+# values are passed at runtime
 
-# https://github.com/zebrunner/android-device/issues/70
-#    gray screen on android after 48 hours without restart
-# https://github.com/openstf/stf/issues/100
-ENV ZMQ_TCP_KEEPALIVE=1
-ENV ZMQ_TCP_KEEPALIVE_IDLE=600
-#ENV ZMQ_IPV6=
+# The tools of the image do not depend on the STF base image, which drops them (zebrunner/stf#1052).
+# go-ios of mcloud-ios-connector is built from its sources without cgo: a static binary, the release binaries need
+# glibc 2.34, a static binary does not depend on the glibc of the base image. websocat is the static musl build.
+# The stage runs on the platform of the builder, the binaries are built for the target platform (amd64 or arm64)
+FROM --platform=${BUILDPLATFORM} golang:1.26.5-alpine@sha256:0178a641fbb4858c5f1b48e34bdaabe0350a330a1b1149aabd498d0699ff5fb2 AS tools
 
-ENV STF_PROVIDER_ADB_HOST=connector
-ENV STF_PROVIDER_ADB_PORT=5037
+ARG TARGETARCH
 
-ENV STF_PROVIDER_PUBLIC_IP=localhost
-ENV PUBLIC_IP_PORT=80
-ENV PUBLIC_IP_PROTOCOL=http
+WORKDIR /go-ios
+RUN wget -q -O /tmp/go-ios.tar.gz https://github.com/danielpaulus/go-ios/archive/refs/tags/v1.3.2.tar.gz && \
+    echo "ee5283359650cd7040f785d0eb8c6376b09bca3255cb20bcbfc4e8769f4a25bb  /tmp/go-ios.tar.gz" > /tmp/go-ios.sha256 && \
+    sha256sum -c /tmp/go-ios.sha256 && \
+    tar -xzf /tmp/go-ios.tar.gz --strip-components 1 && \
+    rm -f /tmp/go-ios.tar.gz /tmp/go-ios.sha256 && \
+    # the version of the release build, `ios --version` prints it
+    sed -i 's/^const version = "local-build"$/const version = "1.3.2"/' main.go && \
+    grep -q '^const version = "1.3.2"$' main.go && \
+    env CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH:-amd64} GOTOOLCHAIN=local go build -trimpath -ldflags="-s -w" -o /out/ios && \
+    if [ "${TARGETARCH}" = "arm64" ]; then \
+      wget -q -O /out/websocat https://github.com/vi/websocat/releases/download/v1.13.0/websocat_max.aarch64-unknown-linux-musl && \
+      echo "ef90459c2886463ddb889eb5df454dede7067f594e3be482e182dd0752340cca  /out/websocat" > /tmp/websocat.sha256 && \
+      sha256sum -c /tmp/websocat.sha256; \
+    else \
+      wget -q -O /out/websocat https://github.com/vi/websocat/releases/download/v1.13.0/websocat_max.x86_64-unknown-linux-musl && \
+      echo "c3a63a2a77d1abf5baef5bbf7474690ac2896e2dabd60498e56361a2fd131d8f  /out/websocat" > /tmp/websocat.sha256 && \
+      sha256sum -c /tmp/websocat.sha256; \
+    fi && \
+    chmod 755 /out/websocat
 
-ENV PLATFORM_NAME=android
-ENV STF_PROVIDER_DEVICE_NAME=
+FROM public.ecr.aws/zebrunner/stf:3.1@sha256:2eed1261f321d42744dfd6486643224ed71a79e83b169191013f519ee7a6025a
 
-ENV STF_PROVIDER_HOST=
-ENV STF_PROVIDER_CONNECT_SUB=
-ENV STF_PROVIDER_CONNECT_PUSH=
+# go-ios and websocat are built for the target platform: a base image of another platform (the STF image is linux/amd64
+# and linux/arm64) would give an image with binaries of two platforms, so the build stops
+ARG TARGETARCH
+RUN if [ -n "${TARGETARCH}" ] && [ "$(dpkg --print-architecture)" != "${TARGETARCH}" ]; then \
+      echo "[error] the base image is $(dpkg --print-architecture), the target platform is ${TARGETARCH}" >&2; \
+      exit 1; \
+    fi
 
-ENV STF_SERVICES_WAIT_TIMEOUT=300
-ENV STF_SERVICES_WAIT_RETRY=30
-
-# make sure to keep commented to be able to start android stf-provider correctly
-#ENV STF_PROVIDER_CONNECT_APP_DEALER=
-#ENV STF_PROVIDER_CONNECT_DEV_DEALER=
-
-ENV STF_PROVIDER_BOOT_COMPLETE_TIMEOUT=60000
-ENV STF_PROVIDER_CLEANUP=false
-ENV STF_PROVIDER_GROUP_TIMEOUT=3600
-ENV STF_PROVIDER_HEARTBEAT_INTERVAL=10000
-ENV STF_PROVIDER_LOCK_ROTATION=false
-ENV STF_PROVIDER_MIN_PORT=7404
-ENV STF_PROVIDER_MAX_PORT=7410
-ENV STF_PROVIDER_MUTE_MASTER=never
-ENV STF_PROVIDER_SCREEN_JPEG_QUALITY=30
-ENV STF_PROVIDER_SCREEN_PING_INTERVAL=30000
-# disable screen reset by default to not hide applications and corrupt automated runs
-ENV STF_PROVIDER_SCREEN_RESET=false
-ENV STF_PROVIDER_VNC_INITIAL_SIZE=600x800
-ENV STF_PROVIDER_VNC_PORT=5900
-ENV BROADCAST_PORT=2223
-
-# #56 disable ssl verification by stf provider slave (fix screenshots generation over ssl)
-ENV NODE_TLS_REJECT_UNAUTHORIZED=0
-
-# WebDriverAgent vars
-ENV WDA_HOST=connector
-ENV WDA_PORT=8100
-ENV MJPEG_PORT=8101
-ENV WDA_WAIT_TIMEOUT=30
-
-# Usbmuxd vars
-ENV USBMUXD_SOCKET_ADDRESS=connector:2222
-ENV USBMUXD_SOCKET_TIMEOUT=60
-ENV USBMUXD_SOCKET_PERIOD=5
-
-# Debug mode vars
-ENV DEBUG=false
-ENV DEBUG_TIMEOUT=3600
-ENV VERBOSE=false
-
-# Need root user to clear existing /var/run/usbmuxd socket if any
 USER root
 
-RUN apt-get -y update && \
-    apt-get -y install netcat && \
-    rm -rf /var/lib/apt/lists/*
+# socat: the reachability checks and the usbmuxd forwarding, curl: WebDriverAgent, procps: pgrep of the healthcheck.
+# The usbmuxd socket forwarded by entrypoint.sh is in a dir of stf (/var/run is root only), the restart counter of the
+# unreachable STF services is in /tmp/zebrunner
+RUN apt-get update && \
+    env DEBIAN_FRONTEND=noninteractive apt-get -y install --no-install-recommends \
+        socat curl procps && \
+    rm -rf /var/lib/apt/lists/* && \
+    mkdir -p /tmp/usbmuxd /tmp/zebrunner && \
+    chown stf:stf /tmp/usbmuxd /tmp/zebrunner && \
+    rm -f /var/run/usbmuxd && \
+    ln -s /tmp/usbmuxd/usbmuxd /var/run/usbmuxd
 
-RUN wget -qO /usr/local/bin/websocat https://github.com/vi/websocat/releases/download/v1.13.0/websocat_max.x86_64-unknown-linux-musl && \
-    chmod a+x /usr/local/bin/websocat && \
-    websocat --version && \
-    rm -rf websocat_max.x86_64-unknown-linux-musl
+# go-ios: the iOS commands of STF (install, launch, reboot), it replaces the one of the base image;
+# websocat: the screen broadcast of BROADCAST_PORT
+COPY --from=tools /out/ios /out/websocat /usr/local/bin/
+RUN ios --version && \
+    websocat --version
 
-COPY files/debug.sh /opt/
-COPY files/start_all.sh /opt/
-COPY files/healthcheck /usr/local/bin/
+# The defaults of the configuration, all of them are documented in README.md.
+# The provider of Android reads every STF_PROVIDER_* variable as its option (STF_PROVIDER_MIN_PORT is --min-port)
+ENV \
+    # Device
+    PLATFORM_NAME=android \
+    DEVICE_UDID="" \
+    WIRELESS=false \
+    # STF services
+    STF_PROVIDER_CONNECT_PUSH="" \
+    STF_PROVIDER_CONNECT_SUB="" \
+    STF_PROVIDER_CONNECT_APP_DEALER="" \
+    STF_PROVIDER_CONNECT_DEV_DEALER="" \
+    STF_NODE_TOKEN="" \
+    STF_ZMQ_CURVE_SERVER_PUBLIC_KEY="" \
+    STF_ZMQ_CURVE_SECRET_KEY="" \
+    STF_SERVICES_WAIT_TIMEOUT=300 \
+    STF_SERVICES_WAIT_RETRY=30 \
+    STF_SERVICES_WAIT_RESTARTS=2 \
+    # Public address of STF
+    STF_PROVIDER_PUBLIC_IP=localhost \
+    PUBLIC_IP_PORT=80 \
+    PUBLIC_IP_PROTOCOL=http \
+    # STF provider
+    STF_PROVIDER_NAME="" \
+    STF_PROVIDER_HOST="" \
+    REMOTE_CONNECT_HOST="" \
+    STF_PROVIDER_DEVICE_NAME="" \
+    STF_PROVIDER_ADB_HOST=connector \
+    STF_PROVIDER_ADB_PORT=5037 \
+    STF_PROVIDER_MIN_PORT=7404 \
+    STF_PROVIDER_MAX_PORT=7410 \
+    STF_PROVIDER_CONNECT_PORT="" \
+    STF_PROVIDER_BOOT_COMPLETE_TIMEOUT=60000 \
+    # the cleanup between the uses of the device (README.md#environment-variables): the helpers of the farm installed
+    # after the start stay (the server and the settings of Appium, the agent and the pager of the MDM), by their exact
+    # ids: a prefix would keep any app of a user named after it
+    STF_PROVIDER_CLEANUP=true \
+    STF_PROVIDER_CLEANUP_KEEP_PACKAGES="io.appium.uiautomator2.server,io.appium.uiautomator2.server.test,io.appium.settings,com.hmdm.launcher,com.hmdm.pager" \
+    CLEANUP_KEEP_PACKAGES="" \
+    # the reset of the state after the apps (README.md#environment-variables): empty, the steps of STF by default
+    STF_PROVIDER_CLEANUP_RESET="" \
+    STF_PROVIDER_CLEANUP_KEEP_WIFI="" \
+    CLEANUP_KEEP_PROFILES="" \
+    STF_PROVIDER_GROUP_TIMEOUT=3600 \
+    STF_PROVIDER_HEARTBEAT_INTERVAL=10000 \
+    STF_PROVIDER_LOCK_ROTATION=false \
+    STF_PROVIDER_MUTE_MASTER=never \
+    STF_PROVIDER_SCREEN_JPEG_QUALITY=30 \
+    STF_PROVIDER_SCREEN_PING_INTERVAL=30000 \
+    STF_PROVIDER_SCREEN_RESET=false \
+    STF_PROVIDER_VNC_INITIAL_SIZE=600x800 \
+    STF_PROVIDER_VNC_PORT=5900 \
+    BROADCAST_PORT=2223 \
+    # ZeroMQ keepalive against the gray screen after 48 hours (zebrunner/android-device#70, openstf/stf#100)
+    ZMQ_TCP_KEEPALIVE=1 \
+    ZMQ_TCP_KEEPALIVE_IDLE=600 \
+    # the certificates of MCloud STF trusts besides the public CAs (PEM, NODE_EXTRA_CA_CERTS): the self-signed one of a
+    # farm (mcloud-agent); NODE_TLS_REJECT_UNAUTHORIZED stays the default of node, the certificates are verified
+    MCLOUD_CA_PEM="" \
+    # the pin of the TLS key of MCloud (mcloud-agent): STF sends the node token to the storage of that key only
+    MCLOUD_TLS_PIN="" \
+    # iOS: WebDriverAgent
+    WDA_HOST=connector \
+    WDA_PORT=8100 \
+    MJPEG_PORT=8101 \
+    WDA_WAIT_TIMEOUT=30 \
+    # iOS: usbmuxd "host:port"
+    USBMUXD_SOCKET_ADDRESS=connector:2222 \
+    USBMUXD_SOCKET_TIMEOUT=60 \
+    USBMUXD_SOCKET_PERIOD=5 \
+    # iOS: the go-ios tunnel of the connector container (iOS > 17.4.0)
+    GO_IOS_AGENT_HOST=connector \
+    # Logger
+    LOGGER_LEVEL=INFO \
+    # Debug mode
+    DEBUG=false \
+    DEBUG_TIMEOUT=3600 \
+    VERBOSE=false
 
-CMD bash /opt/start_all.sh
+COPY util/ /opt/zebrunner/util/
+COPY entrypoint.sh /opt/zebrunner/
 
-HEALTHCHECK CMD ["healthcheck"]
+USER stf
+
+ARG VERSION=dev
+# the version of the image in the first log line
+ENV IMAGE_VERSION="${VERSION}"
+LABEL org.opencontainers.image.title="Zebrunner MCloud Device" \
+      org.opencontainers.image.description="STF provider of an Android or iOS device of Zebrunner MCloud" \
+      org.opencontainers.image.source="https://github.com/zebrunner/mcloud-device" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.version="${VERSION}"
+
+ENTRYPOINT ["/opt/zebrunner/entrypoint.sh"]
+
+# STF starts after the STF services, usbmuxd and WebDriverAgent are reachable (iOS), see README.md
+HEALTHCHECK --interval=20s --timeout=5s --start-period=120s --start-interval=10s --retries=3 \
+    CMD ["pgrep", "-f", "stf (provider|ios-device)"]
