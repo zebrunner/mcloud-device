@@ -1,0 +1,102 @@
+---
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+    # a tag <VERSION> on main is a release (CONVENTIONS.md#versions)
+    tags: ["[0-9]*"]
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+# a new push to a pull request cancels its outdated run, runs of the branches themselves are kept
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # the reusable lint job of mcloud-conventions (CONVENTIONS.md)
+  lint:
+    uses: zebrunner/mcloud-conventions/.github/workflows/lint.yml@v1
+
+  # no value of a real farm in the files, the commits and the pull request (CONVENTIONS.md#private-values)
+  private-values:
+    uses: zebrunner/mcloud-conventions/.github/workflows/private-values.yml@v1
+    secrets:
+      patterns: ${{ secrets.MCLOUD_PRIVATE_PATTERNS }}
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tests without docker (make test)
+        run: make test
+        env:
+          JUNIT_DIR: ${{ runner.temp }}/junit
+      - name: Tests report
+        if: ${{ !cancelled() }}
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
+        with:
+          report_paths: ${{ runner.temp }}/junit/*.xml
+          check_name: tests report
+          annotate_only: true
+          detailed_summary: true
+          require_tests: true
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # id-token: the login to public.ecr.aws
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      # the anonymous pulls of public.ecr.aws are limited to 1 per second per IP of the runners
+      - uses: zebrunner/mcloud-conventions/.github/actions/ecr-public-login@v1
+      - name: Docker image checks
+        run: tests/image_test.sh
+        env:
+          JUNIT_DIR: ${{ runner.temp }}/junit
+      - name: Docker report
+        if: ${{ !cancelled() }}
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
+        with:
+          report_paths: ${{ runner.temp }}/junit/*.xml
+          check_name: docker report
+          annotate_only: true
+          detailed_summary: true
+          require_tests: true
+      - name: Upload JUnit XML
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: junit-docker
+          path: ${{ runner.temp }}/junit/
+
+  # the image of a merge into develop and of a release to public.ecr.aws after all the checks (CONVENTIONS.md#versions);
+  # a manual run of develop publishes too: the image is built on the develop image of STF, so a new STF reaches the
+  # devices without a change of this repository (gh workflow run ci.yml --ref develop)
+  publish:
+    needs: [lint, private-values, tests, docker]
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/tags/'))
+    permissions:
+      contents: read
+      id-token: write
+    uses: zebrunner/mcloud-conventions/.github/workflows/docker-publish.yml@v1
+
+  # the GitHub release of a tag after all the checks and the image (CONVENTIONS.md#versions)
+  release:
+    needs: [lint, private-values, tests, docker, publish]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
+    uses: zebrunner/mcloud-conventions/.github/workflows/release.yml@v1
+    with:
+      image: ${{ needs.publish.outputs.image }}
