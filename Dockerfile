@@ -31,7 +31,7 @@ RUN wget -q -O /tmp/go-ios.tar.gz https://github.com/danielpaulus/go-ios/archive
     fi && \
     chmod 755 /out/websocat
 
-FROM public.ecr.aws/zebrunner/stf:3.1@sha256:2eed1261f321d42744dfd6486643224ed71a79e83b169191013f519ee7a6025a
+FROM public.ecr.aws/zebrunner/stf:3.2-develop-latest
 
 # go-ios and websocat are built for the target platform: a base image of another platform (the STF image is linux/amd64
 # and linux/arm64) would give an image with binaries of two platforms, so the build stops
