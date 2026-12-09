@@ -1,0 +1,1 @@
+STF provider of one Android or iOS device of Zebrunner MCloud, started by mcloud-agent next to the connector, Appium and uploader containers of the device.
