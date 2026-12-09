@@ -176,7 +176,7 @@ The image runs as `stf`, the user of the base image: the forwarded usbmuxd socke
 - `0`: a problem a restart does not fix: an invalid configuration (every invalid variable is logged). Also `0` when STF stops gracefully (`docker stop` with a timeout longer than 10 seconds, see [Startup](#startup)) or when `docker stop` stops the container before the start of STF. STF services unreachable after `STF_SERVICES_WAIT_RESTARTS` restarts in a row are awaited without an exit: the device comes back with the server.
 - `1`: a restart may fix it: unreachable STF services (up to `STF_SERVICES_WAIT_RESTARTS` times in a row), usbmuxd or WebDriverAgent of an iOS device not available.
 - Otherwise the exit code of STF.
-- The healthcheck of the image is the STF process (`pgrep -f "stf (provider|ios-device)"`), mcloud-agent shows the health state of the container.
+- The healthcheck of the image is the STF process (`pgrep -f "stf (provider|ios-device)"`), mcloud-agent shows the health state of the container. It runs every 10 s during the start period of 120 s (`--start-interval`, Docker Engine 25+; an older engine checks every 60 s from the start), then every 60 s: docker does not act on `unhealthy`, and every check is a `docker exec` of ~60 ms of CPU, which adds up on a host with many devices.
 - Set `DEBUG=true` to keep the container alive for `DEBUG_TIMEOUT` seconds after the entrypoint exits, and `LOGGER_LEVEL=DEBUG` or `VERBOSE=true` for more output.
 
 ## Development
