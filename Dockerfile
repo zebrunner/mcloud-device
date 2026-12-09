@@ -156,6 +156,8 @@ LABEL org.opencontainers.image.title="Zebrunner MCloud Device" \
 
 ENTRYPOINT ["/opt/zebrunner/entrypoint.sh"]
 
-# STF starts after the STF services, usbmuxd and WebDriverAgent are reachable (iOS), see README.md
-HEALTHCHECK --interval=20s --timeout=5s --start-period=120s --start-interval=10s --retries=3 \
+# STF starts after the STF services, usbmuxd and WebDriverAgent are reachable (iOS), see README.md;
+# every 10 s while the container starts, then every minute: docker does not act on unhealthy, and every check is a
+# docker exec of ~60 ms of CPU, which adds up on a host with many devices
+HEALTHCHECK --interval=60s --timeout=5s --start-period=120s --start-interval=10s --retries=3 \
     CMD ["pgrep", "-f", "stf (provider|ios-device)"]
