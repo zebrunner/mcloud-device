@@ -31,7 +31,7 @@ RUN wget -q -O /tmp/go-ios.tar.gz https://github.com/danielpaulus/go-ios/archive
     fi && \
     chmod 755 /out/websocat
 
-FROM public.ecr.aws/zebrunner/stf:3.1@sha256:2eed1261f321d42744dfd6486643224ed71a79e83b169191013f519ee7a6025a
+FROM public.ecr.aws/zebrunner/stf:3.1.1@sha256:336c035af9a445a99a5782d74e9b01c937f00d3f718643124ced7a490f92c41c
 
 # go-ios and websocat are built for the target platform: a base image of another platform (the STF image is linux/amd64
 # and linux/arm64) would give an image with binaries of two platforms, so the build stops
@@ -156,6 +156,8 @@ LABEL org.opencontainers.image.title="Zebrunner MCloud Device" \
 
 ENTRYPOINT ["/opt/zebrunner/entrypoint.sh"]
 
-# STF starts after the STF services, usbmuxd and WebDriverAgent are reachable (iOS), see README.md
-HEALTHCHECK --interval=20s --timeout=5s --start-period=120s --start-interval=10s --retries=3 \
+# STF starts after the STF services, usbmuxd and WebDriverAgent are reachable (iOS), see README.md;
+# every 10 s while the container starts, then every minute: docker does not act on unhealthy, and every check is a
+# docker exec of ~60 ms of CPU, which adds up on a host with many devices
+HEALTHCHECK --interval=60s --timeout=5s --start-period=120s --start-interval=10s --retries=3 \
     CMD ["pgrep", "-f", "stf (provider|ios-device)"]

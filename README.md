@@ -10,7 +10,7 @@ The image is based on the STF image `public.ecr.aws/zebrunner/stf` (Ubuntu 26.04
 
 | Component | Version |
 | --- | --- |
-| Base image | `public.ecr.aws/zebrunner/stf:3.1`, pinned by its digest: the release 3.1 of zebrunner/stf; between the releases `develop` takes the newest STF of the `develop` of zebrunner/stf (`<version>-develop-latest`, not pinned) |
+| Base image | `public.ecr.aws/zebrunner/stf:3.1.1`, pinned by its digest: the release 3.1.1 of zebrunner/stf; between the releases `develop` takes the newest STF of the `develop` of zebrunner/stf (`<version>-develop-latest`, not pinned) |
 | [go-ios](https://github.com/danielpaulus/go-ios) | 1.3.2, the version of [mcloud-ios-connector](https://github.com/zebrunner/mcloud-ios-connector); it replaces the go-ios of the base image |
 | [websocat](https://github.com/vi/websocat) | 1.13.0, the static musl build of the platform (`x86_64` or `aarch64`) |
 | `socat`, `curl`, `procps` | the versions of the Ubuntu release of the base image |
@@ -24,8 +24,8 @@ Everything the build downloads is pinned but the STF base image: the `golang` im
 ## Build
 
 ```bash
-make build VERSION=3.1   # public.ecr.aws/zebrunner/mcloud-device:3.1 in the local docker
-make push VERSION=3.1    # built by docker buildx and pushed: docker login public.ecr.aws first
+make build VERSION=3.1.1   # public.ecr.aws/zebrunner/mcloud-device:3.1.1 in the local docker
+make push VERSION=3.1.1    # built by docker buildx and pushed: docker login public.ecr.aws first
 ```
 
 `make build` builds the image for the platform of this machine, `make push` builds `linux/amd64` and `linux/arm64` (`PLATFORMS`) with `docker buildx` and pushes them as one multi-platform image. `IMAGE_REPO` sets another repository (e.g. `IMAGE_REPO=registry.example.com/mcloud-device`), `VERSION` is the tag and the
@@ -36,7 +36,7 @@ make push VERSION=3.1    # built by docker buildx and pushed: docker login publi
 Under emulation (an amd64 image on an Apple Silicon Mac) `stf ios-device` hangs on its first go-ios command, so the iOS
 simulators of a Mac need the arm64 image.
 
-The file `VERSION` is the release in work (bumped by hand after a release, CONVENTIONS.md#versions). The `publish` job of CI pushes the image of every merge into `develop` after all the checks passed: `public.ecr.aws/zebrunner/mcloud-device:<VERSION>-develop-<sha>` (7 characters of the commit) and `<VERSION>-develop-latest`, the newest commit of `develop`. Each platform is built on a runner of its own (arm64 on an arm64 runner) and pushed by digest (`PUSH_OUTPUT` of `make push`), then the job merges them into the image. A release is the tag `<VERSION>` of a merge of `develop` into `main` (CONVENTIONS.md#versions): its CI pushes `public.ecr.aws/zebrunner/mcloud-device:<VERSION>` and creates the GitHub release.
+The file `VERSION` is the release in work (bumped by hand after a release, CONVENTIONS.md#versions). The `publish` job of CI pushes the image of every merge into `develop` after all the checks passed: `public.ecr.aws/zebrunner/mcloud-device:<VERSION>-develop-latest`, the newest commit of `develop` and the only image of `develop` kept (its label `org.opencontainers.image.version` is `<VERSION>-develop-<sha>`, 7 characters of the commit; the earlier ones are deleted). Each platform is built on a runner of its own (arm64 on an arm64 runner) and pushed by digest (`PUSH_OUTPUT` of `make push`), then the job merges them into the image. A release is the tag `<VERSION>` of a merge of `develop` into `main` (CONVENTIONS.md#versions): its CI pushes `public.ecr.aws/zebrunner/mcloud-device:<VERSION>` and creates the GitHub release.
 
 ## Run
 
@@ -176,7 +176,7 @@ The image runs as `stf`, the user of the base image: the forwarded usbmuxd socke
 - `0`: a problem a restart does not fix: an invalid configuration (every invalid variable is logged). Also `0` when STF stops gracefully (`docker stop` with a timeout longer than 10 seconds, see [Startup](#startup)) or when `docker stop` stops the container before the start of STF. STF services unreachable after `STF_SERVICES_WAIT_RESTARTS` restarts in a row are awaited without an exit: the device comes back with the server.
 - `1`: a restart may fix it: unreachable STF services (up to `STF_SERVICES_WAIT_RESTARTS` times in a row), usbmuxd or WebDriverAgent of an iOS device not available.
 - Otherwise the exit code of STF.
-- The healthcheck of the image is the STF process (`pgrep -f "stf (provider|ios-device)"`), mcloud-agent shows the health state of the container.
+- The healthcheck of the image is the STF process (`pgrep -f "stf (provider|ios-device)"`), mcloud-agent shows the health state of the container. It runs every 10 s during the start period of 120 s (`--start-interval`, Docker Engine 25+; an older engine checks every 60 s from the start), then every 60 s: docker does not act on `unhealthy`, and every check is a `docker exec` of ~60 ms of CPU, which adds up on a host with many devices.
 - Set `DEBUG=true` to keep the container alive for `DEBUG_TIMEOUT` seconds after the entrypoint exits, and `LOGGER_LEVEL=DEBUG` or `VERBOSE=true` for more output.
 
 ## Development
