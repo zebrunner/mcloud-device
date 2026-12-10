@@ -10,7 +10,7 @@ The image is based on the STF image `public.ecr.aws/zebrunner/stf` (Ubuntu 26.04
 
 | Component | Version |
 | --- | --- |
-| Base image | `public.ecr.aws/zebrunner/stf:3.2-develop-latest`: the newest STF of the `develop` of zebrunner/stf, not pinned by digest; a release is pinned by its version and digest |
+| Base image | `public.ecr.aws/zebrunner/stf:3.1.1`, pinned by its digest: the release 3.1.1 of zebrunner/stf; between the releases `develop` takes the newest STF of the `develop` of zebrunner/stf (`<version>-develop-latest`, not pinned) |
 | [go-ios](https://github.com/danielpaulus/go-ios) | 1.3.2, the version of [mcloud-ios-connector](https://github.com/zebrunner/mcloud-ios-connector); it replaces the go-ios of the base image |
 | [websocat](https://github.com/vi/websocat) | 1.13.0, the static musl build of the platform (`x86_64` or `aarch64`) |
 | `socat`, `curl`, `procps` | the versions of the Ubuntu release of the base image |
@@ -24,8 +24,8 @@ Everything the build downloads is pinned but the STF base image: the `golang` im
 ## Build
 
 ```bash
-make build VERSION=3.2   # public.ecr.aws/zebrunner/mcloud-device:3.2 in the local docker
-make push VERSION=3.2    # built by docker buildx and pushed: docker login public.ecr.aws first
+make build VERSION=3.1.1   # public.ecr.aws/zebrunner/mcloud-device:3.1.1 in the local docker
+make push VERSION=3.1.1    # built by docker buildx and pushed: docker login public.ecr.aws first
 ```
 
 `make build` builds the image for the platform of this machine, `make push` builds `linux/amd64` and `linux/arm64` (`PLATFORMS`) with `docker buildx` and pushes them as one multi-platform image. `IMAGE_REPO` sets another repository (e.g. `IMAGE_REPO=registry.example.com/mcloud-device`), `VERSION` is the tag and the
