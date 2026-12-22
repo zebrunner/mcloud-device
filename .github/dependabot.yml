@@ -1,9 +1,14 @@
 ---
 version: 2
 # no docker: a new STF base image needs a check of the options of its provider and ios-device commands (entrypoint.sh)
+# groups: all the version updates of an ecosystem in one pull request a week, so fewer CI runs, merges and image
+# publishes; the security updates stay one pull request each
 updates:
   # actions/* and the other actions of .github/workflows
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
