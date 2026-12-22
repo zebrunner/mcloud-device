@@ -191,7 +191,7 @@ The image runs as `stf`, the user of the base image: the forwarded usbmuxd socke
 
 Every test script prints its checks and writes JUnit XML into `JUNIT_DIR` when it is set.
 
-The GitHub Actions workflow `.github/workflows/ci.yml` runs the same `lint`, `test` and `docker` jobs on pushes and pull requests to `develop` and `main`, and on the tags of the releases. The jobs of the tests (`tests` and `docker`) skip their steps on the code that passed them before, e.g. after a change of the documentation only (README.md#the-tested-trees of mcloud-conventions).
+The GitHub Actions workflow `.github/workflows/ci.yml` runs the same `lint`, `test` and `docker` jobs on pushes and pull requests to `develop` and `main`, and on the tags of the releases. The jobs of the tests (`tests` and `docker`) skip their steps on the code that passed them before, e.g. after a change of the documentation only (the patterns of `.github/tested-tree-ignore`, README.md#the-tested-trees of mcloud-conventions).
 
 Dependabot (`.github/dependabot.yml`) opens weekly pull requests for the GitHub Actions. go-ios, websocat and the STF base image of a release are updated by hand: the version, the digest or the SHA-256 in the `Dockerfile` and the [Image contents](#image-contents); the base image of `develop` is the moving `<version>-develop-latest`.
 
