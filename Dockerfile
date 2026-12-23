@@ -31,7 +31,7 @@ RUN wget -q -O /tmp/go-ios.tar.gz https://github.com/danielpaulus/go-ios/archive
     fi && \
     chmod 755 /out/websocat
 
-FROM public.ecr.aws/zebrunner/stf:3.1.3@sha256:17f4dcfeeaa6686810fb4ab6de3cee0e0b96710fac132f80ff46afc451d9e37b
+FROM public.ecr.aws/zebrunner/stf:3.2@sha256:bb30af859d76b3519b0c4b3e4a8bc6aff901751ab0a7f579dab597a45db843b2
 
 # go-ios and websocat are built for the target platform: a base image of another platform (the STF image is linux/amd64
 # and linux/arm64) would give an image with binaries of two platforms, so the build stops
@@ -94,13 +94,13 @@ ENV \
     STF_PROVIDER_MAX_PORT=7410 \
     STF_PROVIDER_CONNECT_PORT="" \
     STF_PROVIDER_BOOT_COMPLETE_TIMEOUT=60000 \
-    # the cleanup between the uses of the device (README.md#environment-variables): the helpers of the farm installed
+    # the cleanup between the uses of the device (README.md#stf-provider): the helpers of the farm installed
     # after the start stay (the server and the settings of Appium, the agent and the pager of the MDM), by their exact
     # ids: a prefix would keep any app of a user named after it
     STF_PROVIDER_CLEANUP=true \
     STF_PROVIDER_CLEANUP_KEEP_PACKAGES="io.appium.uiautomator2.server,io.appium.uiautomator2.server.test,io.appium.settings,com.hmdm.launcher,com.hmdm.pager" \
     CLEANUP_KEEP_PACKAGES="" \
-    # the reset of the state after the apps (README.md#environment-variables): empty, the steps of STF by default
+    # the reset of the state after the apps (README.md#stf-provider): empty, the steps of STF by default
     STF_PROVIDER_CLEANUP_RESET="" \
     STF_PROVIDER_CLEANUP_KEEP_WIFI="" \
     CLEANUP_KEEP_PROFILES="" \
