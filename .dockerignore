@@ -8,3 +8,15 @@ VERSION
 *.md
 .DS_Store
 **/.DS_Store
+# the files that the image does not take: a change of a file of the build context builds the image of develop again
+# (README.md#the-skipped-builds of mcloud-conventions); BuildKit reads .dockerignore and Dockerfile anyway
+.dockerignore
+.editorconfig
+.gitignore
+.hadolint.yaml
+.mcloud-conventions
+.pymarkdown
+.shellcheckrc
+.yamllint
+LICENSE
+Makefile
