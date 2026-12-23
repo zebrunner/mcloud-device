@@ -301,7 +301,7 @@ logger "INFO" "The screen WebSocket port ${STF_PROVIDER_MIN_PORT} is broadcast t
 
 #### Start STF
 # The certificates of MCloud STF trusts besides the public CAs (MCLOUD_CA_PEM of mcloud-agent: the pinned self-signed
-# certificate of MCloud, README.md#tls-of-mcloud)
+# certificate of MCloud, README.md#tls-of-mcloud of mcloud-agent)
 if [[ -n "$MCLOUD_CA_PEM" ]]; then
   mkdir -p /tmp/zebrunner
   printf '%s\n' "$MCLOUD_CA_PEM" > /tmp/zebrunner/mcloud-ca.pem
@@ -321,7 +321,7 @@ socketProtocol="ws"
 if [[ "$PUBLIC_IP_PROTOCOL" == "https" ]]; then
   socketProtocol="wss"
 fi
-# The cleanup between the uses of the device (README.md#environment-variables): STF_PROVIDER_CLEANUP turns it on, the
+# The cleanup between the uses of the device (README.md#stf-provider): STF_PROVIDER_CLEANUP turns it on, the
 # apps of STF_PROVIDER_CLEANUP_KEEP_PACKAGES (the helpers of the farm) and of CLEANUP_KEEP_PACKAGES (the ones of the host)
 # stay. The provider of Android reads both STF_PROVIDER_* as its options, ios-device gets them as its arguments. Before
 # the unset of the empty STF_PROVIDER_* below, which would drop a keep list made of CLEANUP_KEEP_PACKAGES only

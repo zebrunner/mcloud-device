@@ -94,13 +94,13 @@ ENV \
     STF_PROVIDER_MAX_PORT=7410 \
     STF_PROVIDER_CONNECT_PORT="" \
     STF_PROVIDER_BOOT_COMPLETE_TIMEOUT=60000 \
-    # the cleanup between the uses of the device (README.md#environment-variables): the helpers of the farm installed
+    # the cleanup between the uses of the device (README.md#stf-provider): the helpers of the farm installed
     # after the start stay (the server and the settings of Appium, the agent and the pager of the MDM), by their exact
     # ids: a prefix would keep any app of a user named after it
     STF_PROVIDER_CLEANUP=true \
     STF_PROVIDER_CLEANUP_KEEP_PACKAGES="io.appium.uiautomator2.server,io.appium.uiautomator2.server.test,io.appium.settings,com.hmdm.launcher,com.hmdm.pager" \
     CLEANUP_KEEP_PACKAGES="" \
-    # the reset of the state after the apps (README.md#environment-variables): empty, the steps of STF by default
+    # the reset of the state after the apps (README.md#stf-provider): empty, the steps of STF by default
     STF_PROVIDER_CLEANUP_RESET="" \
     STF_PROVIDER_CLEANUP_KEEP_WIFI="" \
     CLEANUP_KEEP_PROFILES="" \
