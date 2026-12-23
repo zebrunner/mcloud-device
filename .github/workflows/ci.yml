@@ -8,8 +8,13 @@ on:
     tags: ["[0-9]*"]
   pull_request:
     branches: [develop, main]
+  # the merge queue (README.md#the-merge-queue of mcloud-conventions)
+  merge_group:
+    types: [checks_requested]
+    branches: [develop, main]
   workflow_dispatch:
-# a new push to a pull request cancels its outdated run, runs of the branches themselves are kept
+# a new push to a pull request cancels its outdated run, runs of the branches themselves and of the merge groups (each
+# its own ref gh-readonly-queue/...) are kept
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
