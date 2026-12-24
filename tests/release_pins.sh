@@ -1,7 +1,8 @@
 #!/bin/bash
 # tests/release_pins.sh <version>: the hook of make release (tests/release.sh, CONVENTIONS.md#versions), run at the top
 # of the worktree of the branch release-<version>: the STF base image of the release is pinned to the latest release
-# of zebrunner/stf (its highest tag of numbers) by its tag and digest, in the Dockerfile and the README. develop takes
+# of zebrunner/stf (its GitHub release marked Latest, CONVENTIONS.md#versions) by its tag and digest, in the Dockerfile
+# and the README. develop takes
 # stf:develop-latest and never gets the pin (README.md#build). It fails, and nothing is pushed, when zebrunner/stf has
 # no release or its image is not published. It prints the pinned STF release: TAG_STF of the release of mcloud must
 # be the same one. The changes are left to tests/release.sh, which commits them.
@@ -12,6 +13,10 @@ STF_IMAGE=public.ecr.aws/zebrunner/stf
 # the STF base image of develop, of the release before (main) and of before the migration
 STF_PATTERN='public\.ecr\.aws/zebrunner/stf:(develop-latest|[0-9][0-9.]*-develop-latest|[0-9][0-9.]*@sha256:[0-9a-f]{64})'
 FILES=(Dockerfile README.md)
+# the tag of the latest release of a repository (the GitHub release marked Latest: published, not a draft, not a
+# prerelease), null without a release; the same as tests/release.sh
+# shellcheck disable=SC2016 # the variables of GraphQL
+LATEST_QUERY='query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { latestRelease { tagName } } }'
 
 # die <message>: prints the error and exits with 1
 die() {
@@ -24,40 +29,17 @@ say() {
   echo "release_pins: $1"
 }
 
-# greater <a> <b>: the version a is greater than b, a missing number is 0 (3.2 is 3.2.0), as tests/release.sh
-greater() {
-  local IFS=. i x y
-  local -a a b
-  read -r -a a <<< "$1"
-  read -r -a b <<< "$2"
-  for ((i = 0; i < ${#a[@]} || i < ${#b[@]}; i++)); do
-    x=$((10#${a[i]:-0}))
-    y=$((10#${b[i]:-0}))
-    if ((x != y)); then
-      ((x > y))
-      return
-    fi
-  done
-  return 1
-}
-
 [[ $# -eq 1 && "$1" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || die "usage: tests/release_pins.sh <X.Y or X.Y.Z>"
 version="$1"
 for file in "${FILES[@]}"; do
   grep -qE "$STF_PATTERN" "$file" 2> /dev/null || die "${file} names no STF base image (${STF_IMAGE}:develop-latest)"
 done
 
-# the releases of STF are the tags of numbers of zebrunner/stf
-tags="$(gh api --paginate "repos/${STF_REPO}/tags?per_page=100" --jq '.[].name')" ||
-  die "the tags of ${STF_REPO} are not read: gh auth status"
-stf=""
-while read -r tag; do
-  [[ "$tag" =~ ^[0-9]+(\.[0-9]+)*$ ]] || continue
-  if [[ -z "$stf" ]] || greater "$tag" "$stf"; then
-    stf="$tag"
-  fi
-done <<< "$tags"
-[[ -n "$stf" ]] || die "${STF_REPO} has no release (a tag X.Y or X.Y.Z): release STF first"
+# the latest release of STF: a tag without a GitHub release or an older release of an earlier numbering is not one
+stf="$(gh api graphql -f owner="${STF_REPO%/*}" -f name="${STF_REPO#*/}" -f query="$LATEST_QUERY" \
+  --jq '.data.repository.latestRelease.tagName // ""')" || die "the latest release of ${STF_REPO} is not read: gh auth status"
+[[ "$stf" =~ ^[0-9]+(\.[0-9]+)*$ ]] ||
+  die "${STF_REPO} has no release (its latest GitHub release is not a tag X.Y or X.Y.Z: '${stf}'): release STF first"
 
 digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${STF_IMAGE}:${stf}" 2> /dev/null)"
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] ||
