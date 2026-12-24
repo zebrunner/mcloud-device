@@ -23,3 +23,4 @@ The rules of all the Zebrunner MCloud repositories, synced from [mcloud-conventi
 mcloud-device is the docker image of shell scripts of the STF provider of one device of the farm; README.md documents it, its `## Development` section the `make` targets and what they check.
 
 - `make test` runs `tests/*_test.sh` but `DOCKER_TESTS` with stubs of the tools, no docker and no device; `make docker` runs `DOCKER_TESTS`: the image is built once, `REBUILD=true` rebuilds it.
+- The STF base image of `develop` is `stf:develop-latest`, never pinned there; `make release` pins it to the latest release of zebrunner/stf by tag and digest with the hook `tests/release_pins.sh` (README.md#build).
