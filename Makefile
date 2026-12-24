@@ -31,10 +31,10 @@ IMAGE_REPO ?= public.ecr.aws/zebrunner/mcloud-device
 VERSION ?= dev
 PLATFORMS ?= linux/amd64,linux/arm64
 # the publish job of CI (mcloud-conventions) pushes each platform by digest (PUSH_OUTPUT); no PUSH_CACHE:
-# its base, the stf image of develop, changes with every merge there
+# its base, stf:develop-latest, changes with every merge there
 PUSH_OUTPUT ?= --tag $(IMAGE_REPO):$(VERSION) --push
 
-.PHONY: help check lint test docker build push
+.PHONY: help check lint test docker release build push
 
 check: ## everything below, as CI runs it; every step runs, the failed ones fail the target
 	@status=0; for target in lint test docker; do $(MAKE) --no-print-directory $$target || status=1; done; exit $$status
@@ -47,6 +47,9 @@ test: ## every tests/*_test.sh but DOCKER_TESTS: stubs instead of the real tools
 
 docker: ## DOCKER_TESTS: the image is built once, IMAGE overrides its tag and REBUILD=true rebuilds it
 	@status=0; for t in $(DOCKER_TESTS); do $$t || status=1; done; exit $$status
+
+release: ## the pull request of a release into main: make release VERSION=<X.Y or X.Y.Z>
+	tests/release.sh "$(VERSION)"
 
 build: ## the image IMAGE_REPO:VERSION for the platform of this machine: make build VERSION=<tag>
 	docker build --progress=plain --provenance=false --build-arg VERSION=$(VERSION) --tag $(IMAGE_REPO):$(VERSION) .

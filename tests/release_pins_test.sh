@@ -1,0 +1,121 @@
+#!/bin/bash
+# Tests of tests/release_pins.sh, the hook of make release, with gh and docker stubs on a copy of the Dockerfile and
+# the README: the STF base image is pinned to the latest release of zebrunner/stf by its tag and digest, a missing
+# release or image fails it and changes nothing.
+source "$(dirname "$0")/lib.sh"
+cd "$REPO" || exit 1
+
+STF=public.ecr.aws/zebrunner/stf
+DIGEST="sha256:$(printf '1%.0s' {1..64})"
+OLD_DIGEST="sha256:$(printf 'a%.0s' {1..64})"
+TREE="${WORK}/tree"
+
+# gh: the tags of ${WORK}/tags, fails without the file; docker: the digest of ${WORK}/digest, fails without it
+stub gh "(IFS='|'; echo \"gh|\$*\") >> '${WORK}/calls.log'
+cat '${WORK}/tags' 2> /dev/null"
+stub docker "(IFS='|'; echo \"docker|\$*\") >> '${WORK}/calls.log'
+cat '${WORK}/digest' 2> /dev/null"
+
+# tree <stf image>: the worktree of a release, the Dockerfile and the README of this repository with that STF image
+tree() {
+  rm -rf "$TREE"
+  mkdir -p "$TREE"
+  sed "s#${STF}:develop-latest#$1#" Dockerfile > "${TREE}/Dockerfile"
+  sed "s#${STF}:develop-latest#$1#" README.md > "${TREE}/README.md"
+  reset_calls
+}
+
+# pins <version>: the output of the hook in the worktree, its status in ${WORK}/status
+pins() {
+  (cd "$TREE" && PATH="${WORK}/bin:${PATH}" "${REPO}/tests/release_pins.sh" "$@" 2>&1)
+  echo "$?" > "${WORK}/status"
+}
+
+# unchanged <description>: the files of the worktree are the ones of develop
+unchanged() {
+  check "${1}: the Dockerfile is not changed" "FROM ${STF}:develop-latest" "$(grep "^FROM ${STF}:" "${TREE}/Dockerfile")"
+  check "${1}: the README is not changed" "1" "$(grep -c "${STF}:develop-latest" "${TREE}/README.md")"
+}
+
+section "the pin of develop"
+printf '%s\n' 3.2 v3.8.0 3.10 3.9.1 3.10-rc1 develop 2.4.6 > "${WORK}/tags"
+echo "$DIGEST" > "${WORK}/digest"
+tree "${STF}:develop-latest"
+out="$(pins 3.5)"
+check "the hook passes" "0" "$(cat "${WORK}/status")"
+check "the tags of zebrunner/stf" "api|--paginate|repos/zebrunner/stf/tags?per_page=100|--jq|.[].name" "$(calls gh)"
+check "the digest of the highest release (3.10, not 3.9.1, not v3.8.0)" \
+  "buildx|imagetools|inspect|--format|{{.Manifest.Digest}}|${STF}:3.10" "$(calls docker)"
+check "the Dockerfile takes the release by its tag and digest" "FROM ${STF}:3.10@${DIGEST}" \
+  "$(grep "^FROM ${STF}:" "${TREE}/Dockerfile")"
+check_contains "the README names the pin" "\`${STF}:3.10@${DIGEST}\`" "$(cat "${TREE}/README.md")"
+check_not_contains "the README names no develop-latest image of STF" "${STF}:develop-latest" "$(cat "${TREE}/README.md")"
+check "nothing else changes in the Dockerfile" "" \
+  "$(diff <(sed "s#${STF}:develop-latest#X#" Dockerfile) <(sed "s#${STF}:3.10@${DIGEST}#X#" "${TREE}/Dockerfile"))"
+check_contains "the pinned STF release is printed" "release_pins: the STF base image of 3.5 is the STF release 3.10: ${STF}:3.10@${DIGEST}" "$out"
+check_contains "TAG_STF of mcloud is printed" "release_pins: TAG_STF of the release of mcloud must be 3.10 too" "$out"
+check "no other file is left" "Dockerfile README.md" "$(find "$TREE" -mindepth 1 -exec basename {} \; | sort | xargs)"
+out="$(pins 3.5)"
+check "a second run: the same pin" "0 FROM ${STF}:3.10@${DIGEST}" \
+  "$(cat "${WORK}/status") $(grep "^FROM ${STF}:" "${TREE}/Dockerfile")"
+
+section "the pins of main"
+for image in "${STF}:3.2@${OLD_DIGEST}" "${STF}:3.3-develop-latest"; do
+  tree "$image"
+  pins 3.5.1 > /dev/null
+  check "${image%@*} (main merged into develop): pinned again" "0 FROM ${STF}:3.10@${DIGEST}" \
+    "$(cat "${WORK}/status") $(grep "^FROM ${STF}:" "${TREE}/Dockerfile")"
+  check_not_contains "${image%@*}: not in the README" "$image" "$(cat "${TREE}/README.md")"
+done
+
+section "refused"
+tree "${STF}:develop-latest"
+for args in "" "3" "3.5-rc1" "v3.5" "3.5 3.6"; do
+  # the arguments are split on purpose: one or two of them
+  # shellcheck disable=SC2086
+  out="$(pins $args)"
+  check "arguments '${args}': refused" "1" "$(cat "${WORK}/status")"
+  check_contains "arguments '${args}': the usage" "release_pins: usage: tests/release_pins.sh <X.Y or X.Y.Z>" "$out"
+done
+check "a refused version reads no tag" "" "$(calls gh)"
+unchanged "a refused version"
+
+printf '%s\n' v3.8.0 v3.7.1 develop > "${WORK}/tags"
+out="$(pins 3.5)"
+check "no release of zebrunner/stf: fails" "1" "$(cat "${WORK}/status")"
+check_contains "no release: the error" "release_pins: zebrunner/stf has no release (a tag X.Y or X.Y.Z): release STF first" "$out"
+check "no release: no image is inspected" "" "$(calls docker)"
+unchanged "no release"
+
+: > "${WORK}/tags"
+out="$(pins 3.5)"
+check "no tag at all: fails" "1" "$(cat "${WORK}/status")"
+check_contains "no tag: the error" "has no release" "$out"
+
+rm -f "${WORK}/tags"
+stub gh "exit 1"
+out="$(pins 3.5)"
+check "the tags are not read: fails" "1" "$(cat "${WORK}/status")"
+check_contains "the tags are not read: the error" "release_pins: the tags of zebrunner/stf are not read: gh auth status" "$out"
+unchanged "the tags are not read"
+stub gh "printf '%s\n' 3.2 3.3"
+
+rm -f "${WORK}/digest"
+out="$(pins 3.5)"
+check "the image of the release is not published: fails" "1" "$(cat "${WORK}/status")"
+check_contains "not published: the error" \
+  "release_pins: the image ${STF}:3.3 of the STF release 3.3 is not published (docker buildx imagetools inspect)" "$out"
+unchanged "not published"
+echo "not a digest" > "${WORK}/digest"
+pins 3.5 > /dev/null
+check "not a digest: fails" "1" "$(cat "${WORK}/status")"
+unchanged "not a digest"
+
+echo "$DIGEST" > "${WORK}/digest"
+sed -i.bak "s#^FROM ${STF}:.*#FROM ubuntu:26.04#" "${TREE}/Dockerfile"
+rm -f "${TREE}/Dockerfile.bak"
+out="$(pins 3.5)"
+check "a Dockerfile without the STF base image: fails" "1" "$(cat "${WORK}/status")"
+check_contains "without the STF base image: the error" "release_pins: Dockerfile names no STF base image" "$out"
+
+finish
