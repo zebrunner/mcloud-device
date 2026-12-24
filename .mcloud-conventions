@@ -1,13 +1,13 @@
 # The shared files of zebrunner/mcloud-conventions and their checksums, written by its sync
 # and checked by `make lint`: change the shared files in mcloud-conventions, not here.
-# synced from zebrunner/mcloud-conventions@7bb0adbacd4e5b7c706021986c0e5aa6f12e786a
-47bfb5a43220cfdacdaf1ad18c5108d7a1f5667ac7052f6a741be4e8e7788a13  CONVENTIONS.md
+# synced from zebrunner/mcloud-conventions@c23c7643a5a041abfe7cf3caa7c0cd8f60c0b7b7
+369cd41aa87c0da34d77261db94b9f31b07f12d2b4d96a5e91d101540632c3d7  CONVENTIONS.md
 c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4  LICENSE
 4f8c453ec14975ba97959c7cf9f0250f2d6c92134e69e8dd6dc5a2d9eacca84a  .shellcheckrc
 254f78623164a54f3b43058cad1fc7c9ec75406d389ba424a26fccac0048cb7b  .pymarkdown
 91deeb6425e1be7a6b236c6f4f04ac37cbfd8394b9c935465b9e108449571299  tests/lib.sh
 be5ce1c667186de20e11c84fbe55c8712319de6a4c8fd143c07a9b9fbc4d4954  tests/lint.sh
-a5b8f6207fa96cdf488993e24b99afdbf19a8779e7db5ffea8c5508332d049d3  tests/release.sh
+986eb4212dd6704f2a6f3d67a8f09944ae856ca38bdd69b5d4c0d5d66b7812bf  tests/release.sh
 12d151e8dcc64c971e693f27d897b0dfbbdd321ea95321f6408c28bf0341cb96  util/debug.sh
 8d0bbb02cf740d6b0d1c17ad0f5f87504d344f91225ead244b3e7bd8bd2bbb41  util/logger.sh
 9f6a45465abfa1f5800e3e7e4e5fb699dd9d3a8bc10e66a2a987fd2a7c88c566  tests/debug_test.sh
