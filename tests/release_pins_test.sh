@@ -11,6 +11,14 @@ STF=public.ecr.aws/zebrunner/stf
 DIGEST="sha256:$(printf '1%.0s' {1..64})"
 OLD_DIGEST="sha256:$(printf 'a%.0s' {1..64})"
 TREE="${WORK}/tree"
+# the STF base image of develop, of a release (the tests run on the branch release-<version> too) and of before the
+# migration: the pattern of the hook
+STF_ANY='public\.ecr\.aws/zebrunner/stf:(develop-latest|[0-9][0-9.]*-develop-latest|[0-9][0-9.]*@sha256:[0-9a-f]{64})'
+
+# develop_of <file>: the file of this repository as on develop, with the STF base image stf:develop-latest
+develop_of() {
+  sed -E "s#${STF_ANY}#${STF}:develop-latest#g" "$1"
+}
 
 # gh api graphql: the latest release of ${WORK}/latest through the filter of --jq (none with an empty file), fails
 # without the file; docker: the digest of ${WORK}/digest, fails without it
@@ -26,8 +34,8 @@ cat '${WORK}/digest' 2> /dev/null"
 tree() {
   rm -rf "$TREE"
   mkdir -p "$TREE"
-  sed "s#${STF}:develop-latest#$1#" Dockerfile > "${TREE}/Dockerfile"
-  sed "s#${STF}:develop-latest#$1#" README.md > "${TREE}/README.md"
+  develop_of Dockerfile | sed "s#${STF}:develop-latest#$1#" > "${TREE}/Dockerfile"
+  develop_of README.md | sed "s#${STF}:develop-latest#$1#" > "${TREE}/README.md"
   reset_calls
 }
 
@@ -59,7 +67,7 @@ check "the Dockerfile takes the release by its tag and digest" "FROM ${STF}:3.10
 check_contains "the README names the pin" "\`${STF}:3.10@${DIGEST}\`" "$(cat "${TREE}/README.md")"
 check_not_contains "the README names no develop-latest image of STF" "${STF}:develop-latest" "$(cat "${TREE}/README.md")"
 check "nothing else changes in the Dockerfile" "" \
-  "$(diff <(sed "s#${STF}:develop-latest#X#" Dockerfile) <(sed "s#${STF}:3.10@${DIGEST}#X#" "${TREE}/Dockerfile"))"
+  "$(diff <(develop_of Dockerfile | sed "s#${STF}:develop-latest#X#") <(sed "s#${STF}:3.10@${DIGEST}#X#" "${TREE}/Dockerfile"))"
 check_contains "the pinned STF release is printed" "release_pins: the STF base image of 3.5 is the STF release 3.10: ${STF}:3.10@${DIGEST}" "$out"
 check_contains "TAG_STF of mcloud is printed" "release_pins: TAG_STF of the release of mcloud must be 3.10 too" "$out"
 check "no other file is left" "Dockerfile README.md" "$(find "$TREE" -mindepth 1 -exec basename {} \; | sort | xargs)"
